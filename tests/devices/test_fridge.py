@@ -21,6 +21,7 @@ from gehomesdk import (
     ErdFullNotFull,
     ErdHotWaterStatus,
     ErdOnOff,
+    FridgeDoorStatus,
     IceMakerControlStatus,
 )
 from gehomesdk.erd import ErdEncoder
@@ -149,6 +150,7 @@ def _entity(api: FridgeApi, suffix: str) -> Any:
 FRIDGE_ENTITIES = {
     "door_status",
     "door_status_any_open",
+    "door_status_fridge",
     "door_status_fridge_left",
     "door_status_fridge_right",
     "event",
@@ -343,6 +345,164 @@ class TestIceMakerSwitches(unittest.IsolatedAsyncioTestCase):
                 )
 
 
+def _doors(
+    *,
+    fridge_left: ErdDoorStatus = ErdDoorStatus.NA,
+    fridge_right: ErdDoorStatus = ErdDoorStatus.NA,
+    freezer: ErdDoorStatus = ErdDoorStatus.NA,
+    drawer: ErdDoorStatus = ErdDoorStatus.NA,
+) -> dict[ErdCodeType, Any]:
+    """Return a door status; doors that are not given do not exist."""
+    return {
+        ErdCode.DOOR_STATUS: FridgeDoorStatus(
+            fridge_left=fridge_left,
+            fridge_right=fridge_right,
+            freezer=freezer,
+            drawer=drawer,
+            status="",
+        )
+    }
+
+
+class TestFridgeDoors(unittest.TestCase):
+    """The combined door sensor covers the fresh food compartment only."""
+
+    def test_open_doors(self) -> None:
+        closed = ErdDoorStatus.CLOSED
+        for door, expected in (
+            ("fridge_left", True),
+            ("fridge_right", True),
+            ("drawer", True),
+            ("freezer", False),
+            (None, False),
+        ):
+            with self.subTest(door=door):
+                doors: dict[str, ErdDoorStatus] = dict.fromkeys(
+                    ("fridge_left", "fridge_right", "freezer", "drawer"), closed
+                )
+                if door is not None:
+                    doors[door] = ErdDoorStatus.OPEN
+                api = _make_api(overrides=_doors(**doors))
+                self.assertIs(expected, _entity(api, "door_status_fridge").is_on)
+
+    def test_not_added_when_another_sensor_says_the_same(self) -> None:
+        closed = ErdDoorStatus.CLOSED
+        for name, doors in (
+            ("single door", _doors(fridge_right=closed, freezer=closed)),
+            ("no freezer door", _doors(fridge_left=closed, fridge_right=closed)),
+        ):
+            with self.subTest(name):
+                api = _make_api(overrides=doors)
+                self.assertIsNone(_entity(api, "door_status_fridge"))
+
+    def test_door_sensors_are_not_diagnostic(self) -> None:
+        api = _make_api(overrides={ErdCode.FRIDGE_FREEZER_DOOR_1_STATUS: False})
+        for suffix in (
+            "door_status_any_open",
+            "door_status_fridge",
+            "door_status_fridge_left",
+            "door_status_fridge_right",
+            "door_status_freezer",
+            "fridge_freezer_door_1_status",
+        ):
+            with self.subTest(suffix=suffix):
+                self.assertIsNone(_entity(api, suffix).entity_category)
+
+
+class TestFridgeEnabledDefaults(unittest.TestCase):
+    """Only entities that repeat another one are disabled by default."""
+
+    def _disabled(self, api: FridgeApi) -> set[str]:
+        return {
+            entity.unique_id.removeprefix(f"{DOMAIN}_{SERIAL}_")
+            for entity in api.entities
+            if entity.unique_id and not entity.entity_registry_enabled_default
+        }
+
+    def test_redundant_entities_are_disabled(self) -> None:
+        self.assertEqual(
+            {
+                "door_status",
+                "hot_water_in_use",
+                "hot_water_set_temp",
+                "hot_water_status_current_temp",
+                "hot_water_status_time_until_ready",
+                "ice_maker_bucket_status",
+                "ice_maker_bucket_status_state_full_fridge",
+                "ice_maker_control_status_fridge",
+                "setpoint_limits_freezer_max",
+                "setpoint_limits_freezer_min",
+                "setpoint_limits_fridge_max",
+                "setpoint_limits_fridge_min",
+                "temperature_setting_freezer",
+                "temperature_setting_fridge",
+            },
+            self._disabled(_make_api()),
+        )
+
+    def test_ice_bucket_binary_sensor_is_enabled(self) -> None:
+        for bucket in _ice_buckets(_make_api()).values():
+            self.assertTrue(bucket.entity_registry_enabled_default)
+
+    def test_overall_door_entities(self) -> None:
+        closed = ErdDoorStatus.CLOSED
+        overall = {"door_status", "door_status_any_open"}
+        for name, doors, expected in (
+            ("no doors reported", _doors(), set[str]()),
+            ("single door", _doors(freezer=closed), overall),
+            ("two doors", _doors(fridge_right=closed, freezer=closed), {"door_status"}),
+        ):
+            with self.subTest(name):
+                disabled = self._disabled(_make_api(overrides=doors))
+                self.assertEqual(expected, overall & disabled)
+
+    def test_two_ice_makers(self) -> None:
+        disabled = self._disabled(
+            _make_api(
+                overrides={
+                    ErdCode.ICE_MAKER_CONTROL: MagicMock(
+                        status_fridge=ErdOnOff.ON, status_freezer=ErdOnOff.ON
+                    ),
+                    ErdCode.ICE_MAKER_BUCKET_STATUS: MagicMock(
+                        is_present_fridge=True, is_present_freezer=True
+                    ),
+                }
+            )
+        )
+        self.assertEqual(
+            {
+                "ice_maker_bucket_status",
+                "ice_maker_bucket_status_state_full_fridge",
+                "ice_maker_bucket_status_state_full_freezer",
+                "ice_maker_control_status_fridge",
+                "ice_maker_control_status_freezer",
+            },
+            {name for name in disabled if name.startswith("ice_maker")},
+        )
+
+    def test_freezer_ice_maker_only(self) -> None:
+        disabled = self._disabled(
+            _make_api(
+                overrides={
+                    ErdCode.ICE_MAKER_CONTROL: MagicMock(
+                        status_fridge=ErdOnOff.NA, status_freezer=ErdOnOff.ON
+                    ),
+                    ErdCode.ICE_MAKER_BUCKET_STATUS: MagicMock(
+                        is_present_fridge=False, is_present_freezer=True
+                    ),
+                }
+            )
+        )
+        self.assertEqual(
+            {
+                "ice_maker_bucket_status",
+                "ice_maker_bucket_status_state_full_freezer",
+                "ice_maker_control_status_freezer",
+            },
+            {name for name in disabled if name.startswith("ice_maker")},
+        )
+
+
 class TestFridgeNames(unittest.TestCase):
     """Native names are short; legacy names never change."""
 
@@ -361,6 +521,7 @@ class TestFridgeNames(unittest.TestCase):
             "door_status_fridge_left": "Left Door",
             "door_status_fridge_right": "Right Door",
             "door_status_any_open": "All Doors",
+            "door_status_fridge": "Doors",
             "temperature_setting_fridge": "Temperature Setting",
             "turbo_cool_status": "Turbo Cool",
             "sabbath_mode": "Sabbath Mode",
