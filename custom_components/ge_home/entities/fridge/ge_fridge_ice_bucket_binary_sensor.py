@@ -27,6 +27,8 @@ class GeFridgeIceBucketBinarySensor(GeErdPropertyBinarySensor):
             api,
             ErdCode.ICE_MAKER_BUCKET_STATUS,
             f"state_full_{compartment}",
+            icon_on_override="mdi:bucket",
+            icon_off_override="mdi:bucket-outline",
             entity_category=EntityCategory.DIAGNOSTIC,
         )
         self._compartment = compartment
