@@ -1,0 +1,49 @@
+name: SDK checks
+
+# The SDK repository has no CI either. This tests any branch of the gehome fork.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag, or commit of the gehome fork to check
+        required: true
+        default: master
+
+run-name: SDK checks on ${{ inputs.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: tests
+            command: .venv/bin/python -m pytest -q
+          - check: ruff
+            command: .venv/bin/ruff check gehomesdk tests
+          - check: pyright
+            command: .venv/bin/pyright --pythonplatform Linux
+          - check: pyrefly
+            command: .venv/bin/pyrefly check --python-interpreter-path .venv/bin/python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/gehome
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -q -e . -r requirements-dev.txt ruff pyright
+          .venv/bin/pip list | grep -i -E '^(gehomesdk|pytest|ruff|pyright|pyrefly) '
+      - name: Run ${{ matrix.check }}
+        run: ${{ matrix.command }}
