@@ -7,6 +7,10 @@ from .ge_fridge import GeFridge as GeFridge
 from .ge_fridge_doors_binary_sensor import (
     GeFridgeDoorsBinarySensor as GeFridgeDoorsBinarySensor,
 )
+from .ge_fridge_ice_bucket_sensor import (
+    GeFridgeIceBucketPropertySensor as GeFridgeIceBucketPropertySensor,
+    GeFridgeIceBucketStatusSensor as GeFridgeIceBucketStatusSensor,
+)
 from .ge_fridge_ice_control_switch import (
     GeFridgeAllIceControlSwitch as GeFridgeAllIceControlSwitch,
     GeFridgeIceControlSwitch as GeFridgeIceControlSwitch,

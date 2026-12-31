@@ -10,6 +10,7 @@
 - Feature: Added a combined door sensor for the fresh food compartment ("Doors") on refrigerators with a freezer door and more than one fresh food door or drawer. It does not include the freezer
 - Change: Refrigerator entities that repeat another entity are now disabled by default (setpoint limits, temperature settings, door status text, ice maker control status, overall or single ice bucket, and hot water temperatures), as are hot water in use and time until ready. This only applies to newly added entities; existing ones stay enabled
 - Change: All refrigerator door sensors are now regular sensors instead of some being diagnostic
+- Change: Icons of refrigerator doors, ice makers, ice buckets, water filter, Turbo Freeze, and Quick Ice now show their state
 
 ## 2026.12.1
 
