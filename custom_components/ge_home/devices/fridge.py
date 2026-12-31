@@ -104,6 +104,39 @@ _COMPARTMENT_ERDS: frozenset[ErdCodeType] = frozenset(
 )
 _FREEZER_PROPERTIES = frozenset({"freezer", "freezer_min", "freezer_max"})
 
+# Shorter native names, by default name. The device already says which part an
+# entity belongs to; None leaves only the name of the device.
+_NATIVE_NAMES: dict[str, str | None] = {
+    "Door Status Any Open": "All Doors",
+    "Turbo Cool Status": "Turbo Cool",
+    "Turbo Freeze Status": "Turbo Freeze",
+    "Ice Makers": None,
+    "Ice Maker Control Freezer": "Freezer",
+    "Ice Maker Bucket Status State Full Fridge": "Refrigerator Bucket",
+    "Ice Maker Bucket Status State Full Freezer": "Freezer Bucket",
+    "Fridge Ice Boost": "Ice Boost",
+    "Dispenser": None,
+    "Water Filter Status": "Filter",
+    "Water Filter Status Percent Remaining": "Filter Remaining",
+    "Water Filter Status Days Remaining": "Filter Days Remaining",
+    "Hot Water Status Status": "Hot Water Status",
+    "Hot Water Status Faulted": "Hot Water Fault",
+    "Hot Water Status Time Until Ready": "Hot Water Ready In",
+    # It sets the hot water temperature, whether or not there is a K-Cup brewer
+    "K-Cup Hot Water": "Hot Water",
+}
+
+# These are only unique while the freezer is a device of its own
+_COMPARTMENT_NATIVE_NAMES: dict[str, str | None] = {
+    "Fridge": None,
+    "Door Status Fridge Left": "Left Door",
+    "Door Status Fridge Right": "Right Door",
+    "Temperature Setting Fridge": "Temperature Setting",
+    "Freezer": None,
+    "Door Status Freezer": "Door",
+    "Temperature Setting Freezer": "Temperature Setting",
+}
+
 
 class FridgeApi(ApplianceApi):
     """API class for fridge objects"""
@@ -126,6 +159,16 @@ class FridgeApi(ApplianceApi):
         """Whether there is an ice maker in both compartments."""
         control: IceMakerControlStatus | None = self.try_get_erd_value(ErdCode.ICE_MAKER_CONTROL)
         return control is not None and ErdOnOff.NA not in (control.status_fridge, control.status_freezer)
+
+    @property
+    def _has_fridge_bucket(self) -> bool:
+        status: FridgeIceBucketStatus | None = self.try_get_erd_value(ErdCode.ICE_MAKER_BUCKET_STATUS)
+        return status is not None and status.is_present_fridge
+
+    @property
+    def _has_freezer_bucket(self) -> bool:
+        status: FridgeIceBucketStatus | None = self.try_get_erd_value(ErdCode.ICE_MAKER_BUCKET_STATUS)
+        return status is not None and status.is_present_freezer
 
     def _get_part_name(self, part: FridgePart) -> str:
         """Return the name of the child device of a part."""
@@ -152,6 +195,20 @@ class FridgeApi(ApplianceApi):
         if part is FridgePart.FREEZER and not self._has_separate_freezer:
             return None
         return part
+
+    def native_entity_name(self, name: str) -> str | None:
+        """Return the short name of an entity on the device of its part."""
+        # An only ice maker is its device, and an only bucket needs no location
+        if name == "Ice Maker Control":
+            return "Refrigerator" if self._has_two_ice_makers else None
+        if name == "Ice Maker Bucket Status":
+            return "All Buckets" if self._has_freezer_bucket else "Ice Bucket"
+        if name == "Ice Maker Bucket Status State Full Freezer" and not self._has_fridge_bucket:
+            # The overall status is N/A in this case, so this is the one to use
+            return "Ice Bucket"
+        if name in _COMPARTMENT_NATIVE_NAMES and self._has_separate_freezer:
+            return _COMPARTMENT_NATIVE_NAMES[name]
+        return _NATIVE_NAMES.get(name, name)
 
     def entity_device_info(self, entity: Entity) -> DeviceInfo | ChildDeviceInfo:
         """Return the refrigerator, or the child device of the entity's part."""
