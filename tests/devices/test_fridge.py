@@ -721,6 +721,15 @@ class TestFridgeMeasurements(unittest.TestCase):
                 self.assertEqual(unit, sensor.native_unit_of_measurement)
                 self.assertEqual(state_class, sensor.state_class)
 
+    def test_room_sensors_do_not_have_the_refrigerator_icon(self) -> None:
+        sensors = self._sensors()
+        for name, icon in (
+            ("Room Temperature", "mdi:home-thermometer"),
+            ("Room Humidity", "mdi:water-percent"),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(icon, sensors["Refrigerator", name].icon)
+
     def test_only_details_are_disabled(self) -> None:
         self.assertEqual(
             {
