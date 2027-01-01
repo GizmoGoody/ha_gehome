@@ -18,6 +18,8 @@
 - Change: The hot water temperature, set temperature, and status are part of the water heater entity instead of separate sensors. Existing sensors are kept if they are enabled, and removed if they are disabled
 - Change: The `time_until_ready` and `fault_status` attributes of the water heater entity are removed, as they have their own entities
 - Change: Hot water of refrigerators can no longer be changed while it is used at the refrigerator itself, as GE specifies. With native entity naming, "Hot Water In Use" is now named "Hot Water Local Use", because it is only on during that time
+- Feature: Added refrigerator sensors for the highest and lowest temperature of the most recent cooling cycle in each compartment, and for the temperature and humidity of the room, on models that report them
+- Feature: Added refrigerator sensors for evaporator temperatures, door openings, water and ice dispenses, and ice batches. They are disabled by default
 
 ## 2026.12.1
 

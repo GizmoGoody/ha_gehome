@@ -5,6 +5,7 @@
 # pyright: reportUnknownArgumentType=false, reportUnknownMemberType=false
 # pyright: reportUnknownVariableType=false
 
+from datetime import timedelta
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,10 +23,14 @@ from gehomesdk import (
     ErdHotWaterStatus,
     ErdOnOff,
     ErdPresent,
+    FridgeCycleStatus,
+    FridgeDispenserTotals,
     FridgeDoorStatus,
+    FridgeDoorTotals,
     IceMakerControlStatus,
 )
 from gehomesdk.erd import ErdEncoder
+from homeassistant.components.sensor import SensorStateClass
 from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
@@ -37,7 +42,11 @@ from homeassistant.helpers import (
 
 from custom_components.ge_home.const import DOMAIN
 from custom_components.ge_home.devices.fridge import FridgeApi
-from custom_components.ge_home.entities import GeErdBinarySensor, GeErdSensor
+from custom_components.ge_home.entities import (
+    GeErdBinarySensor,
+    GeErdPropertySensor,
+    GeErdSensor,
+)
 from custom_components.ge_home.entities.fridge import (
     GeFridgeIceBucketBinarySensor,
     GeKCupSwitch,
@@ -596,6 +605,167 @@ class TestHotWaterLocalUse(unittest.IsolatedAsyncioTestCase):
                 api, send = self._make(in_use)
                 await api.async_set_erd_value(code, value)
                 send.assert_awaited_once_with(code, value)
+
+
+class TestFridgeMeasurements(unittest.TestCase):
+    """Sensors for the most recent cooling cycle and for the use of each part."""
+
+    CYCLE = FridgeCycleStatus(
+        cycle_start_time=65536,
+        fridge_setpoint=37,
+        freezer_setpoint=-2,
+        fridge_max=42,
+        fridge_min=33,
+        freezer_max=2,
+        freezer_min=-11,
+        fridge_evaporator_max=31,
+        fridge_evaporator_min=6,
+        freezer_evaporator_max=12,
+        freezer_evaporator_min=-13,
+        ambient_temperature=70,
+        ambient_humidity=30,
+        fault_count=0,
+    )
+    DOORS = FridgeDoorTotals(
+        freezer_open_time=timedelta(seconds=100),
+        fridge_open_time=timedelta(seconds=200),
+        fridge_left_openings=300,
+        fridge_right_openings=500,
+        freezer_top_openings=0,
+        freezer_bottom_openings=80,
+    )
+    DISPENSER = FridgeDispenserTotals(
+        crushed_ice_dispenses=11,
+        cubed_ice_dispenses=12,
+        cold_water_dispenses=13,
+        hot_water_dispenses=14,
+        door_ice_maker_harvests=15,
+        freezer_ice_maker_harvests=0,
+        flow_rate=0,
+    )
+
+    def _sensors(
+        self,
+        cycle: FridgeCycleStatus = CYCLE,
+        doors: FridgeDoorTotals = DOORS,
+        dispenser: FridgeDispenserTotals = DISPENSER,
+        **overrides: Any,
+    ) -> dict[tuple[str, str], GeErdPropertySensor]:
+        """Map the device and native name of each sensor to the sensor."""
+        codes = (
+            ErdCode.FRIDGE_CYCLE_STATUS,
+            ErdCode.FRIDGE_DOOR_TOTALS,
+            ErdCode.FRIDGE_DISPENSER_TOTALS,
+        )
+        values: dict[ErdCodeType, Any] = dict(
+            zip(codes, (cycle, doors, dispenser), strict=True)
+        )
+        ice_makers = overrides.get("ice_makers")
+        if ice_makers is not None:
+            values[ErdCode.ICE_MAKER_CONTROL] = ice_makers
+        api = _make_api(
+            legacy_naming=False,
+            overrides=values,
+            model_info=overrides.get("model_info"),
+        )
+        api.device_id = PARENT_ID
+        sensors: dict[tuple[str, str], GeErdPropertySensor] = {}
+        for entity in api.entities:
+            if isinstance(entity, GeErdPropertySensor) and entity.erd_code in codes:
+                info = entity.device_info
+                assert info is not None
+                is_child = isinstance(info, dr.ChildDeviceInfo)
+                device = str(info.name) if is_child else "Refrigerator"
+                key = (device, str(entity.name))
+                self.assertNotIn(key, sensors)
+                sensors[key] = entity
+        return sensors
+
+    def test_values_by_device(self) -> None:
+        sensors = self._sensors()
+        self.maxDiff = None
+        self.assertEqual(
+            {
+                ("Refrigerator", "Cycle High Temperature"): 42,
+                ("Refrigerator", "Cycle Low Temperature"): 33,
+                ("Refrigerator", "Evaporator High Temperature"): 31,
+                ("Refrigerator", "Evaporator Low Temperature"): 6,
+                ("Refrigerator", "Room Temperature"): 70,
+                ("Refrigerator", "Room Humidity"): 30,
+                ("Refrigerator", "Left Door Openings"): 300,
+                ("Refrigerator", "Right Door Openings"): 500,
+                ("Freezer", "Cycle High Temperature"): 2,
+                ("Freezer", "Cycle Low Temperature"): -11,
+                ("Freezer", "Evaporator High Temperature"): 12,
+                ("Freezer", "Evaporator Low Temperature"): -13,
+                ("Freezer", "Door Openings"): 80,
+                ("Ice Maker", "Crushed Ice Dispenses"): 11,
+                ("Ice Maker", "Cubed Ice Dispenses"): 12,
+                ("Ice Maker", "Ice Batches"): 15,
+                ("Water Dispenser", "Cold Water Dispenses"): 13,
+                ("Water Dispenser", "Hot Water Dispenses"): 14,
+            },
+            {key: sensor.native_value for key, sensor in sensors.items()},
+        )
+
+    def test_units(self) -> None:
+        sensors = self._sensors()
+        for name, unit, state_class in (
+            ("Cycle Low Temperature", "°F", SensorStateClass.MEASUREMENT),
+            ("Room Temperature", "°F", SensorStateClass.MEASUREMENT),
+            ("Room Humidity", "%", SensorStateClass.MEASUREMENT),
+            ("Left Door Openings", None, SensorStateClass.TOTAL_INCREASING),
+        ):
+            with self.subTest(name=name):
+                sensor = sensors["Refrigerator", name]
+                self.assertEqual(unit, sensor.native_unit_of_measurement)
+                self.assertEqual(state_class, sensor.state_class)
+
+    def test_only_details_are_disabled(self) -> None:
+        self.assertEqual(
+            {
+                "Cycle High Temperature",
+                "Cycle Low Temperature",
+                "Room Temperature",
+                "Room Humidity",
+            },
+            {
+                name
+                for (_, name), sensor in self._sensors().items()
+                if sensor.entity_registry_enabled_default
+            },
+        )
+
+    def test_two_freezer_doors(self) -> None:
+        sensors = self._sensors(doors=self.DOORS._replace(freezer_top_openings=5))
+        self.assertIn(("Freezer", "Top Door Openings"), sensors)
+        self.assertIn(("Freezer", "Bottom Door Openings"), sensors)
+
+    def test_two_ice_makers(self) -> None:
+        sensors = self._sensors(
+            dispenser=self.DISPENSER._replace(freezer_ice_maker_harvests=5),
+            ice_makers=IceMakerControlStatus(
+                status_fridge=ErdOnOff.ON, status_freezer=ErdOnOff.ON
+            ),
+        )
+        self.assertIn(("Ice Makers", "Refrigerator Ice Batches"), sensors)
+        self.assertIn(("Ice Makers", "Freezer Ice Batches"), sensors)
+
+    def test_missing_parts_have_no_sensors(self) -> None:
+        sensors = self._sensors(
+            cycle=self.CYCLE._replace(ambient_humidity=0),
+            model_info=MagicMock(has_fridge=True, has_freezer=False),
+        )
+        properties = {sensor.erd_property for sensor in sensors.values()}
+        for name in ("ambient_temperature", "ambient_humidity", "freezer_min"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, properties)
+        self.assertIn("fridge_min", properties)
+
+    def test_no_cycle_yet(self) -> None:
+        sensors = self._sensors(cycle=self.CYCLE._replace(cycle_start_time=0))
+        codes = {sensor.erd_code for sensor in sensors.values()}
+        self.assertNotIn(ErdCode.FRIDGE_CYCLE_STATUS, codes)
 
 
 class TestFridgeEntityCategories(unittest.TestCase):
