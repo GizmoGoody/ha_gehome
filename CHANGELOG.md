@@ -1,6 +1,10 @@
 
 # GE Home Appliances (SmartHQ) Changelog
 
+## Unreleased
+
+- Change: The `time_until_ready` attribute of refrigerator water dispensers now includes seconds
+
 ## 2026.12.1
 
 - Feature: Added microwave rated power diagnostic sensor (`0x5C12`, `MICROWAVE_POWER_WATTS`) for Advantium-ERD microwaves such as the PWB7030
