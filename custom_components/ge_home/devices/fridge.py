@@ -357,6 +357,7 @@ class FridgeApi(ApplianceApi):
                     self,
                     ErdCode.FRIDGE_CYCLE_STATUS,
                     "ambient_temperature",
+                    icon_override="mdi:home-thermometer",
                     device_class_override=SensorDeviceClass.TEMPERATURE,
                     data_type_override=ErdDataType.INT,
                 )
@@ -366,6 +367,7 @@ class FridgeApi(ApplianceApi):
                     self,
                     ErdCode.FRIDGE_CYCLE_STATUS,
                     "ambient_humidity",
+                    icon_override="mdi:water-percent",
                     device_class_override=SensorDeviceClass.HUMIDITY,
                     state_class_override=SensorStateClass.MEASUREMENT,
                     uom_override=PERCENTAGE,
