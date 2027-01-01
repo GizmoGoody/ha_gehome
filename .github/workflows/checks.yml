@@ -50,9 +50,27 @@ jobs:
           python -m venv .venv
           # Test with the SDK version that the integration installs, not the
           # older one in requirements_dev.txt.
-          sdk=$(python -c "import json; print(next(r for r in json.load(open('custom_components/ge_home/manifest.json'))['requirements'] if r.startswith('gehomesdk')))")
+          sdk=$(python -c "import json; print(next(r for r in json.load(open('custom_components/ge_home/manifest.json'))['requirements'] if 'gehomesdk' in r))")
           grep -v '^gehomesdk' requirements_dev.txt > "$RUNNER_TEMP/requirements.txt"
           .venv/bin/pip install -q -r "$RUNNER_TEMP/requirements.txt" "$sdk" pyright
           .venv/bin/pip list | grep -i -E '^(homeassistant|gehomesdk|ruff|pyright|pyrefly) '
+      - name: Install the SDK like Home Assistant
+        if: matrix.check == 'tests'
+        run: |
+          # Test builds can require an SDK from a URL. Home Assistant must replace
+          # a released SDK with it, and must not install it again at every start.
+          .venv/bin/pip install -q gehomesdk==2026.12.1
+          .venv/bin/python - <<'EOF'
+          import importlib.metadata, json, os
+          import homeassistant
+          from homeassistant.util import package
+          reqs = json.load(open('custom_components/ge_home/manifest.json'))['requirements']
+          req = next(r for r in reqs if 'gehomesdk' in r)
+          constraints = os.path.join(os.path.dirname(homeassistant.__file__), 'package_constraints.txt')
+          assert package.is_installed(req) or package.install_package(req, constraints=constraints)
+          importlib.invalidate_caches()
+          print(req, '->', importlib.metadata.version('gehomesdk'))
+          assert package.is_installed(req)
+          EOF
       - name: Run ${{ matrix.check }}
         run: ${{ matrix.command }}
