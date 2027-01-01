@@ -16,6 +16,7 @@
 - Change: The K-Cup hot water switch is only added to refrigerators that support a K-Cup brewer. An existing one is kept if it is enabled, and removed if it is disabled
 - Feature: Added refrigerator sensors for the highest and lowest temperature of the most recent cooling cycle in each compartment, and for the temperature and humidity of the room, on models that report them
 - Feature: Added refrigerator sensors for evaporator temperatures, door openings, water and ice dispenses, and ice batches. They are disabled by default
+- Change: The firmware version of devices is now the version of the appliance alone, without the WiFi module's, and is no longer shown if the appliance reports `0.0.0.0`
 
 ## 2026.12.1
 
