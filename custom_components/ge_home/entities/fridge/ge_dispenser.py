@@ -132,7 +132,9 @@ class GeDispenser(GeAbstractWaterHeater):
         if self.supports_k_cups:
             data["pod_status"] = self._stringify(self.hot_water_status.pod_status)
         if self.hot_water_status.time_until_ready:
-            data["time_until_ready"] = self._stringify(self.hot_water_status.time_until_ready)
+            # Heating takes a few minutes at most, so unlike other times, this one
+            # needs its seconds
+            data["time_until_ready"] = str(self.hot_water_status.time_until_ready)
         if self.hot_water_status.tank_full != ErdFullNotFull.NA:
             data["tank_status"] = self._stringify(self.hot_water_status.tank_full)
         
