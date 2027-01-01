@@ -35,11 +35,12 @@ class TestDispenser(unittest.TestCase):
         self.api.appliance.get_erd_value.side_effect = self.values.__getitem__
         self.api.async_set_erd_value = AsyncMock(side_effect=self.values.__setitem__)
         self.entity = GeDispenser(self.api)
-        self.entity.hass = MagicMock()
+        self.hass = MagicMock()
+        self.entity.hass = self.hass
         self._set_unit(UnitOfTemperature.FAHRENHEIT)
 
     def _set_unit(self, unit: UnitOfTemperature) -> None:
-        self.entity.hass.config.units.temperature_unit = unit
+        self.hass.config.units.temperature_unit = unit
 
     def _set_status(
         self,

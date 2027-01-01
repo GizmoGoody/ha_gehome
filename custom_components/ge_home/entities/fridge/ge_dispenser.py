@@ -45,7 +45,7 @@ DEFAULT_CUSTOM_TEMP = 120
 ATTR_CUSTOM_TEMPERATURE = "custom_temperature"
 
 
-class GeDispenser(GeAbstractWaterHeater, RestoreEntity):
+class GeDispenser(GeAbstractWaterHeater, RestoreEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
     """The hot water of an in-fridge dispenser.
 
     The appliance only has a target temperature: setting one starts heating, and
@@ -134,7 +134,7 @@ class GeDispenser(GeAbstractWaterHeater, RestoreEntity):
         await self._async_set_erd_value(ErdCode.HOT_WATER_SET_TEMP, round(target_temp))
 
     @property
-    def supported_features(self) -> WaterHeaterEntityFeature:
+    def supported_features(self) -> WaterHeaterEntityFeature:  # pyright: ignore[reportIncompatibleVariableOverride]
         return GE_FRIDGE_SUPPORT
 
     @property
