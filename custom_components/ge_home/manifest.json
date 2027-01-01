@@ -5,7 +5,7 @@
   "integration_type": "hub",
   "iot_class": "cloud_push",
   "documentation": "https://github.com/simbaja/ha_gehome",
-  "requirements": ["https://github.com/GizmoGoody/gehome/archive/5017c338573499864317969f1985210d75e56b36.zip#gehomesdk==2026.12.1.post1","magicattr==0.1.6"],
+  "requirements": ["https://github.com/GizmoGoody/gehome/archive/12878b52129c58fa4a4ac4f9eabfcc0262dacd4a.zip#gehomesdk==2026.12.1.post2","magicattr==0.1.6"],
   "codeowners": ["@simbaja"],	
   "version": "2026.12.1"
 }
